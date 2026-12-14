@@ -1,4 +1,5 @@
 #include <iostream>
+#include <map>
 
 #include "Process/Process.hpp"
 #include "Offsets.h"
@@ -14,6 +15,36 @@ uintptr_t DecryptState(uintptr_t encryptedState) {
 static inline uint8_t __ROL1__(uint8_t x, int n) { return (uint8_t)((x << (n & 7)) | (x >> ((8 - (n & 7)) & 7))); }
 static inline uint8_t __ROR1__(uint8_t x, int n) { return (uint8_t)((x >> (n & 7)) | (x << ((8 - (n & 7)) & 7))); }
 
+std::string FormatReportStatus(uint32_t ReportStatus) {
+	static const std::map<uint32_t, const char*> KnownViolations{
+		{ 0x001, "Hardware Data Integrity Failure" },
+		{ 0x002, "Virtual Machine" },
+		{ 0x008, "Unauthorized 64kb Memory Image" },
+		{ 0x010, "Hidden Module" },
+		{ 0x020, "Unauthorized RX Memory" },
+		{ 0x040, "Untrusted Software" },
+		{ 0x200, "C++ Exception from Untrusted Image" },
+		{ 0x400, "Warbird Abuse" },
+		{ 0x800, "Executable Image Integrity Failure" },
+	};
+
+	if (ReportStatus == 0)
+		return "clean";
+
+	std::string Result;
+
+	for (const auto& [Flag, Name] : KnownViolations) {
+		if (ReportStatus & Flag) {
+			if (!Result.empty())
+				Result += ", ";
+
+			Result += Name;
+		}
+	}
+
+	return Result.empty() ? "Unknown Violation" : Result;
+}
+
 int main() {
 	pid = GetPIDByName("RobloxPlayerBeta.exe");
 	if (!pid) {
@@ -26,7 +57,7 @@ int main() {
 		std::cout << "Failed to open handle to roblox\n";
 		return 0;
 	}
-	
+
 	uintptr_t hyperionBase = GetModuleBase("RobloxPlayerBeta.dll");
 	uintptr_t robloxBase = GetModuleBase("RobloxPlayerBeta.exe");
 
@@ -45,10 +76,18 @@ int main() {
 			violations |= (uint32_t)value << (i * 8);
 		}
 
-		if (violations == 0)
-			std::cout << "Hyperion Violations: " << std::hex << "0x" << violations << " (clean)\n";
-		else
-			std::cout << "Hyperion Violations: " << std::hex << "0x" << violations << " (detected)\n";
+		if (violations == 0) {
+			std::cout << "Hyperion Violations: 0x"
+				<< std::hex << violations
+				<< " (clean)\n";
+		}
+		else {
+			std::cout << "Hyperion Violations: 0x"
+				<< std::hex << violations
+				<< " (detected: "
+				<< FormatReportStatus(violations)
+				<< ")\n";
+		}
 
 		uintptr_t dataModel = Read<uintptr_t>(robloxBase + Offsets::DatamodelArbiter);
 		if (dataModel) {
@@ -61,7 +100,7 @@ int main() {
 
 				auto bit = [](uintptr_t ptr, int b) -> int {
 					return (Read<uint32_t>(Read<uintptr_t>(ptr + Offsets::LGlobal) + Offsets::RegistryFree) >> b) & 1;
-				};
+					};
 
 				uintptr_t encryptedL1 = scriptContext + Offsets::GlobalStates + Offsets::GlobalState;
 				uintptr_t encryptedL2 = encryptedL1 + Offsets::ActorState;
@@ -84,5 +123,5 @@ int main() {
 		Sleep(1000);
 	}
 
-    return 0;
+	return 0;
 }
