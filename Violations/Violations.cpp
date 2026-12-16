@@ -6,8 +6,8 @@
 #define __PAIR64__(high, low) (((uint64_t)high << 32) | (uint32_t)low)
 
 uintptr_t DecryptState(uintptr_t encryptedState) {
-	DWORD low = Read<DWORD>(encryptedState) - (DWORD)encryptedState;
-	DWORD high = Read<DWORD>(encryptedState + 0x4) - (DWORD)encryptedState;
+	DWORD low = Read<DWORD>(encryptedState) ^ (DWORD)encryptedState;
+	DWORD high = Read<DWORD>(encryptedState + 0x4) ^ (DWORD)encryptedState;
 	return __PAIR64__(high, low);
 }
 
@@ -40,7 +40,7 @@ int main() {
 		uint32_t violations = 0;
 		for (int i = 0; i < 4; i++) {
 			uint8_t value = Read<uint8_t>(encodedTable + i);
-			value = __ROL1__(value, 2);
+			value = __ROL1__(~value, 2);
 
 			violations |= (uint32_t)value << (i * 8);
 		}
